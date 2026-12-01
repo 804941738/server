@@ -39,6 +39,16 @@ func (e *Disconnected) executeNoError(rooms *Rooms, current ClientInfo) {
 		return
 	}
 
+	// A refreshed tab may reconnect before its previous socket closes.
+	if user.Owner && room.creatorAccount != "" {
+		for id, member := range room.Users {
+			if id != current.ID && member.account == room.creatorAccount {
+				member.Owner = true
+				user.Owner = false
+				break
+			}
+		}
+	}
 	if user.Owner {
 		room.disableVoice(rooms)
 	} else {

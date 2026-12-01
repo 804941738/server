@@ -21,6 +21,7 @@ const (
 )
 
 type Room struct {
+	creatorAccount    string
 	VoiceOpen         bool
 	ID                string
 	CloseOnOwnerLeave bool
@@ -139,6 +140,7 @@ func (r *Room) notifyInfoChanged() {
 }
 
 type User struct {
+	account    string
 	Voice, Mic bool
 	ID         xid.ID
 	Addr       net.IP

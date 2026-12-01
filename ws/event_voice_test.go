@@ -55,3 +55,46 @@ func TestRoomVoiceLifecycle(t *testing.T) {
 		t.Fatal("closing voice altered picture")
 	}
 }
+
+func TestCreatorCanReopenVoiceAfterReconnect(t *testing.T) {
+	rooms := NewRooms(nil, nil, config.Config{AuthMode: config.AuthModeAll, TurnIPProvider: &ipdns.Static{}})
+	client := func(account string) ClientInfo {
+		return ClientInfo{ID: xid.New(), Authenticated: account != "", AuthenticatedUser: account, Write: make(chan outgoing.Message, 100)}
+	}
+	original, guest := client("creator"), client("")
+	create := &Create{ID: "persist", Mode: ConnectionLocal}
+	if err := create.Execute(rooms, original); err != nil {
+		t.Fatal(err)
+	}
+	join := &Join{ID: "persist", UserName: "creator"}
+	if err := join.Execute(rooms, guest); err != nil {
+		t.Fatal(err)
+	}
+	room := rooms.Rooms["persist"]
+	open := &voiceEvent{Action: "open"}
+	open.Execute(rooms, original)
+	(&Disconnected{}).executeNoError(rooms, original)
+	open.Execute(rooms, guest)
+	if room.VoiceOpen || room.Users[guest.ID].Owner {
+		t.Fatal("guest claimed creator privileges")
+	}
+	returner := client("creator")
+	if err := join.Execute(rooms, returner); err != nil {
+		t.Fatal(err)
+	}
+	open.Execute(rooms, returner)
+	if !room.VoiceOpen || !room.Users[returner.ID].Owner {
+		t.Fatal("returning creator cannot reopen voice")
+	}
+	next := client("creator")
+	if err := join.Execute(rooms, next); err != nil {
+		t.Fatal(err)
+	}
+	if room.Users[next.ID].Owner {
+		t.Fatal("two owners")
+	}
+	(&Disconnected{}).executeNoError(rooms, returner)
+	if !room.VoiceOpen || !room.Users[next.ID].Owner {
+		t.Fatal("overlapping reconnect lost ownership")
+	}
+}

@@ -74,6 +74,10 @@ func (e *Create) Execute(rooms *Rooms, current ClientInfo) error {
 			},
 		},
 	}
+	if current.Authenticated {
+		room.creatorAccount = current.AuthenticatedUser
+		room.Users[current.ID].account = current.AuthenticatedUser
+	}
 	rooms.connected[current.ID] = room.ID
 	rooms.Rooms[e.ID] = room
 	room.notifyInfoChanged()
