@@ -39,6 +39,28 @@ const NativeCodecs = getAvailableCodecs();
 export const SettingDialog = ({open, setOpen, updateName, saveSettings}: SettingDialogProps) => {
     const [settingsInput, setSettingsInput] = React.useState(loadSettings);
 
+    const [inputs, setInputs] = React.useState<MediaDeviceInfo[]>([]);
+    const [deviceError, setDeviceError] = React.useState('');
+    const listInputs = async () => {
+        try {
+            // Device labels are only available after the user grants permission.
+            const permission = await navigator.mediaDevices.getUserMedia({audio: true});
+            permission.getTracks().forEach((track) => track.stop());
+            setInputs(
+                (await navigator.mediaDevices.enumerateDevices()).filter(
+                    (d) =>
+                        d.kind === 'audioinput' &&
+                        d.deviceId &&
+                        d.deviceId !== 'default' &&
+                        d.deviceId !== 'communications'
+                )
+            );
+            setDeviceError('');
+        } catch {
+            setDeviceError('无法读取输入设备，请检查浏览器权限。');
+        }
+    };
+
     const doSubmit = () => {
         saveSettings(settingsInput);
         updateName(settingsInput.name ?? '');
@@ -63,6 +85,40 @@ export const SettingDialog = ({open, setOpen, updateName, saveSettings}: Setting
                             }
                             fullWidth
                         />
+                    </Box>
+                    <Box sx={{paddingY: 1}}>
+                        <label>
+                            共享原声来源（下次共享生效）
+                            <select
+                                value={settingsInput.programAudioInput ?? ''}
+                                onChange={(e) =>
+                                    setSettingsInput((c) => ({
+                                        ...c,
+                                        programAudioInput: e.target.value,
+                                    }))
+                                }
+                            >
+                                <option value="">浏览器共享选择器</option>
+                                {settingsInput.programAudioInput &&
+                                    !inputs.some(
+                                        (d) => d.deviceId === settingsInput.programAudioInput
+                                    ) && (
+                                        <option value={settingsInput.programAudioInput}>
+                                            已保存的独立输入
+                                        </option>
+                                    )}
+                                {inputs.map((d) => (
+                                    <option key={d.deviceId} value={d.deviceId}>
+                                        {d.label || '音频输入'}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        <Button type="button" onClick={listInputs}>
+                            列出独立输入
+                        </Button>
+                        <div>窗口和整屏都可选择仅含游戏声音的虚拟输入。房间麦克风单独使用。</div>
+                        {deviceError && <div role="status">{deviceError}</div>}
                     </Box>
                     {NativeCodecs.length > 0 ? (
                         <Box sx={{paddingY: 1}}>
