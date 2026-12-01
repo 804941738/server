@@ -8,6 +8,7 @@ import VolumeMuteIcon from '@mui/icons-material/VolumeOff';
 import VolumeIcon from '@mui/icons-material/VolumeUp';
 import SettingsIcon from '@mui/icons-material/Settings';
 import {useHotkeys} from 'react-hotkeys-hook';
+import {VoiceControls} from './VoiceControls';
 import {Video} from './Video';
 import {makeStyles} from 'tss-react/mui';
 import {ConnectedRoom} from './useRoom';
@@ -198,6 +199,7 @@ export const Room = ({
 
     return (
         <div className={classes.videoContainer}>
+            {state.voiceOpen !== undefined && <VoiceControls room={state} />}
             {controlVisible && (
                 <Paper className={classes.title} elevation={10} {...setHoverState}>
                     <Tooltip title="Copy Link">

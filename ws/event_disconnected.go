@@ -39,6 +39,11 @@ func (e *Disconnected) executeNoError(rooms *Rooms, current ClientInfo) {
 		return
 	}
 
+	if user.Owner {
+		room.disableVoice(rooms)
+	} else {
+		room.leaveVoice(rooms, current.ID)
+	}
 	delete(room.Users, current.ID)
 	usersLeftTotal.Inc()
 

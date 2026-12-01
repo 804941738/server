@@ -22,7 +22,7 @@ func (e *StopShare) Execute(rooms *Rooms, current ClientInfo) error {
 
 	room.Users[current.ID].Streaming = false
 	for id, session := range room.Sessions {
-		if bytes.Equal(session.Host.Bytes(), current.ID.Bytes()) {
+		if !session.Voice && bytes.Equal(session.Host.Bytes(), current.ID.Bytes()) {
 			client, ok := room.Users[session.Client]
 			if ok {
 				client.WriteTimeout(outgoing.EndShare(id))

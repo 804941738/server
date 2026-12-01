@@ -21,6 +21,7 @@ const (
 )
 
 type Room struct {
+	VoiceOpen         bool
 	ID                string
 	CloseOnOwnerLeave bool
 	Mode              ConnectionMode
@@ -41,6 +42,12 @@ func (r *Room) newSession(host, client xid.ID, rooms *Rooms, v4, v6 net.IP) {
 	}
 	sessionCreatedTotal.Inc()
 
+	iceHost, iceClient := r.iceFor(rooms, id, host, client, v4, v6)
+	r.Users[host].WriteTimeout(outgoing.HostSession{Peer: client, ID: id, ICEServers: iceHost})
+	r.Users[client].WriteTimeout(outgoing.ClientSession{Peer: host, ID: id, ICEServers: iceClient})
+}
+
+func (r *Room) iceFor(rooms *Rooms, id, host, client xid.ID, v4, v6 net.IP) ([]outgoing.ICEServer, []outgoing.ICEServer) {
 	iceHost := []outgoing.ICEServer{}
 	iceClient := []outgoing.ICEServer{}
 	switch r.Mode {
@@ -62,8 +69,7 @@ func (r *Room) newSession(host, client xid.ID, rooms *Rooms, v4, v6 net.IP) {
 			Username:   clientName,
 		}}
 	}
-	r.Users[host].WriteTimeout(outgoing.HostSession{Peer: client, ID: id, ICEServers: iceHost})
-	r.Users[client].WriteTimeout(outgoing.ClientSession{Peer: host, ID: id, ICEServers: iceClient})
+	return iceHost, iceClient
 }
 
 func (r *Rooms) addresses(prefix string, v4, v6 net.IP, tcp bool) (result []string) {
@@ -92,6 +98,7 @@ func (r *Room) closeSession(rooms *Rooms, id xid.ID) {
 }
 
 type RoomSession struct {
+	Voice  bool
 	Host   xid.ID
 	Client xid.ID
 }
@@ -101,7 +108,7 @@ func (r *Room) notifyInfoChanged() {
 		users := []outgoing.User{}
 		for _, user := range r.Users {
 			users = append(users, outgoing.User{
-				ID:        user.ID,
+				ID: user.ID, Voice: user.Voice, Mic: user.Mic,
 				Name:      user.Name,
 				Streaming: user.Streaming,
 				You:       current == user,
@@ -125,19 +132,20 @@ func (r *Room) notifyInfoChanged() {
 		})
 
 		current.WriteTimeout(outgoing.Room{
-			ID:    r.ID,
+			ID: r.ID, VoiceOpen: r.VoiceOpen,
 			Users: users,
 		})
 	}
 }
 
 type User struct {
-	ID        xid.ID
-	Addr      net.IP
-	Name      string
-	Streaming bool
-	Owner     bool
-	_write    chan<- outgoing.Message
+	Voice, Mic bool
+	ID         xid.ID
+	Addr       net.IP
+	Name       string
+	Streaming  bool
+	Owner      bool
+	_write     chan<- outgoing.Message
 }
 
 func (u *User) WriteTimeout(msg outgoing.Message) {

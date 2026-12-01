@@ -50,6 +50,7 @@ export interface ICEServer {
 }
 
 export interface RoomInfo {
+    voiceOpen?: boolean;
     id: string;
     share: ShareMode;
     mode: RoomMode;
@@ -57,6 +58,8 @@ export interface RoomInfo {
 }
 
 export interface RoomUser {
+    voice?: boolean;
+    mic?: boolean;
     id: string;
     name: string;
     streaming: boolean;
