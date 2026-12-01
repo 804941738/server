@@ -37,21 +37,39 @@ const flags = (user: RoomUser) => {
 };
 
 interface FullScreenHTMLVideoElement extends HTMLVideoElement {
+    webkitEnterFullscreen?: () => void;
+    webkitSupportsFullscreen?: boolean;
     msRequestFullscreen?: () => void;
     mozRequestFullScreen?: () => void;
     webkitRequestFullscreen?: () => void;
 }
 
-const requestFullscreen = (element: FullScreenHTMLVideoElement | null) => {
-    if (element?.requestFullscreen) {
-        element.requestFullscreen();
-    } else if (element?.mozRequestFullScreen) {
-        element.mozRequestFullScreen();
-    } else if (element?.msRequestFullscreen) {
-        element.msRequestFullscreen();
-    } else if (element?.webkitRequestFullscreen) {
-        element.webkitRequestFullscreen();
+const requestFullscreen = async (video: FullScreenHTMLVideoElement) => {
+    if (document.fullscreenEnabled && video.requestFullscreen) {
+        try {
+            await video.requestFullscreen();
+            return;
+        } catch (error) {
+            if (!video.webkitEnterFullscreen || video.webkitSupportsFullscreen === false)
+                throw error;
+        }
     }
+    // Invoke native video fullscreen inside the tap while user activation is live.
+    if (video.webkitEnterFullscreen && video.webkitSupportsFullscreen !== false) {
+        try {
+            video.webkitEnterFullscreen();
+            return;
+        } catch (error) {
+            if (!video.requestFullscreen && !video.webkitRequestFullscreen) throw error;
+        }
+    }
+    const enter =
+        video.requestFullscreen ??
+        video.webkitRequestFullscreen ??
+        video.mozRequestFullScreen ??
+        video.msRequestFullscreen;
+    if (!enter) throw new Error('Fullscreen unavailable');
+    await enter.call(video);
 };
 
 export const Room = ({
@@ -76,7 +94,14 @@ export const Room = ({
 
     useShowOnMouseMovement(setShowControl);
 
-    const handleFullscreen = useCallback(() => requestFullscreen(videoElement), [videoElement]);
+    const handleFullscreen = useCallback(() => {
+        if (!videoElement) return;
+        void requestFullscreen(videoElement).catch(() =>
+            enqueueSnackbar('当前浏览器未能进入全屏，请在 Safari 或系统浏览器中打开后重试。', {
+                variant: 'warning',
+            })
+        );
+    }, [videoElement, enqueueSnackbar]);
 
     React.useEffect(() => {
         if (selectedStream === HostStream && state.hostStream) {
@@ -177,11 +202,11 @@ export const Room = ({
     useHotkeys(
         'm',
         () => {
-            if (videoElement) {
+            if (videoElement && selectedStream !== HostStream) {
                 videoElement.muted = !videoElement.muted;
             }
         },
-        [videoElement]
+        [videoElement, selectedStream]
     );
 
     const videoClasses = () => {
@@ -217,7 +242,10 @@ export const Room = ({
 
             {stream ? (
                 <video
+                    key={selectedStream === HostStream ? 'local' : 'remote'}
+                    muted={selectedStream === HostStream}
                     ref={setVideoElement}
+                    playsInline
                     className={videoClasses()}
                     onDoubleClick={handleFullscreen}
                 />
@@ -239,9 +267,9 @@ export const Room = ({
 
             {controlVisible && (
                 <Paper className={classes.control} elevation={10} {...setHoverState}>
-                    {(stream?.getAudioTracks().length ?? 0) > 0 && videoElement && (
-                        <AudioControl video={videoElement} />
-                    )}
+                    {selectedStream !== HostStream &&
+                        (stream?.getAudioTracks().length ?? 0) > 0 &&
+                        videoElement && <AudioControl video={videoElement} />}
                     <Box sx={{whiteSpace: 'nowrap'}}>
                         {state.hostStream ? (
                             <Tooltip title="Cancel Presentation" arrow>
@@ -278,7 +306,7 @@ export const Room = ({
                         <Tooltip title="Fullscreen" arrow>
                             <IconButton
                                 onClick={() => handleFullscreen()}
-                                disabled={!selectedStream}
+                                disabled={!videoElement}
                                 size="large"
                             >
                                 <FullScreenIcon fontSize="large" />

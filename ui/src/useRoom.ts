@@ -334,7 +334,10 @@ export const useRoom = (config: UIConfig): UseRoom => {
                     ...(width > 0 && {width: {max: width}}),
                     ...(height > 0 && {height: {max: height}}),
                 },
+                // Prefer the selected application's audio when sharing a window.
+                ...{windowAudio: 'window'},
                 audio: {
+                    ...{restrictOwnAudio: true},
                     echoCancellation: false,
                     autoGainControl: false,
                     noiseSuppression: false,
@@ -350,6 +353,19 @@ export const useRoom = (config: UIConfig): UseRoom => {
                 persist: true,
             });
             return;
+        }
+
+        const capturedAudio = stream.current?.getAudioTracks()[0];
+        if (
+            capturedAudio &&
+            stream.current?.getVideoTracks()[0]?.getSettings().displaySurface === 'monitor' &&
+            !(capturedAudio.getSettings() as MediaTrackSettings & {restrictOwnAudio?: boolean})
+                .restrictOwnAudio
+        ) {
+            enqueueSnackbar(
+                '整屏声音可能会把房间语音传回对方。建议共享游戏窗口并选择窗口音频，或在另一台设备加入语音。',
+                {variant: 'info'}
+            );
         }
 
         stream.current?.getVideoTracks()[0].addEventListener('ended', () => stopShare());
