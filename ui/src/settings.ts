@@ -34,6 +34,7 @@ export const resolveCodecPlaceholder = (
 };
 
 export interface Settings {
+    programAudioInput?: string;
     name?: string;
     displayMode: VideoDisplayMode;
     preferCodec?: PreferredCodec;
@@ -67,6 +68,7 @@ export const loadSettings = (): Settings => {
 
     if (settings && typeof settings === 'object') {
         return {
+            programAudioInput: settings.programAudioInput,
             name: settings.name?.toString(),
             framerate: settings.framerate ?? defaults.framerate,
             displayMode:

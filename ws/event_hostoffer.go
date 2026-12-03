@@ -23,7 +23,7 @@ func (e *HostOffer) Execute(rooms *Rooms, current ClientInfo) error {
 
 	session, ok := room.Sessions[e.SID]
 
-	if !ok {
+	if !ok || session.Voice {
 		log.Debug().Str("id", e.SID.String()).Msg("unknown session")
 		return nil
 	}

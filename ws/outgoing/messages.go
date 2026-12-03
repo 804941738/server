@@ -11,12 +11,15 @@ type Message interface {
 }
 
 type Room struct {
-	ID    string         `json:"id"`
-	Mode  ConnectionMode `json:"mode"`
-	Users []User         `json:"users"`
+	VoiceOpen bool           `json:"voiceOpen"`
+	ID        string         `json:"id"`
+	Mode      ConnectionMode `json:"mode"`
+	Users     []User         `json:"users"`
 }
 
 type User struct {
+	Voice     bool   `json:"voice,omitempty"`
+	Mic       bool   `json:"mic,omitempty"`
 	ID        xid.ID `json:"id"`
 	Name      string `json:"name"`
 	Streaming bool   `json:"streaming"`
@@ -105,3 +108,14 @@ type CloseWriter struct {
 func (CloseWriter) Type() string {
 	return "closewriter"
 }
+
+type Voice struct {
+	Action  string          `json:"action"`
+	SID     string          `json:"sid,omitempty"`
+	Offerer bool            `json:"offerer,omitempty"`
+	ICE     []ICEServer     `json:"ice,omitempty"`
+	Value   json.RawMessage `json:"value,omitempty"`
+	Notice  string          `json:"notice,omitempty"`
+}
+
+func (Voice) Type() string { return "voice" }

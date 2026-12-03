@@ -327,22 +327,75 @@ export const useRoom = (config: UIConfig): UseRoom => {
             return;
         }
         try {
-            const {framerate, width, height} = loadSettings();
-            stream.current = await navigator.mediaDevices.getDisplayMedia({
+            const {framerate, width, height, programAudioInput} = loadSettings();
+            const display = await navigator.mediaDevices.getDisplayMedia({
                 video: {
                     frameRate: framerate,
                     ...(width > 0 && {width: {max: width}}),
                     ...(height > 0 && {height: {max: height}}),
                 },
-                audio: {
-                    echoCancellation: false,
-                    autoGainControl: false,
-                    noiseSuppression: false,
-                    // https://medium.com/@trystonperry/why-is-getdisplaymedias-audio-quality-so-bad-b49ba9cfaa83
-                    // @ts-expect-error
-                    googAutoGainControl: false,
+                // Prefer the selected application's audio when sharing a window.
+                ...{
+                    windowAudio: programAudioInput ? 'exclude' : 'window',
+                    ...(programAudioInput && {systemAudio: 'exclude'}),
                 },
+                audio: programAudioInput
+                    ? false
+                    : {
+                          ...{restrictOwnAudio: true},
+                          echoCancellation: false,
+                          autoGainControl: false,
+                          noiseSuppression: false,
+                          // https://medium.com/@trystonperry/why-is-getdisplaymedias-audio-quality-so-bad-b49ba9cfaa83
+                          // @ts-expect-error
+                          googAutoGainControl: false,
+                      },
             });
+            if (programAudioInput) {
+                // Never publish a system mix when an isolated source was requested.
+                for (const track of display.getAudioTracks()) {
+                    display.removeTrack(track);
+                    track.stop();
+                }
+                try {
+                    const audio = await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            deviceId: {exact: programAudioInput},
+                            channelCount: {ideal: 2},
+                            echoCancellation: false,
+                            noiseSuppression: false,
+                            autoGainControl: false,
+                        },
+                    });
+                    const track = audio.getAudioTracks()[0];
+                    if (
+                        !track ||
+                        track.readyState !== 'live' ||
+                        display.getVideoTracks()[0]?.readyState !== 'live' ||
+                        conn.current?.readyState !== WebSocket.OPEN
+                    ) {
+                        audio.getTracks().forEach((t) => t.stop());
+                        throw new Error('共享源已结束');
+                    }
+                    track.contentHint = 'music';
+                    display.addTrack(track);
+                    track.addEventListener(
+                        'ended',
+                        () =>
+                            enqueueSnackbar('游戏声音输入已断开，请检查设备后重新共享。', {
+                                variant: 'warning',
+                            }),
+                        {once: true}
+                    );
+                } catch (error) {
+                    display.getTracks().forEach((track) => track.stop());
+                    enqueueSnackbar('独立游戏声音输入不可用，请在设置中重新选择。', {
+                        variant: 'error',
+                    });
+                    return;
+                }
+            }
+            stream.current = display;
         } catch (e) {
             console.log('Could not getDisplayMedia', e);
             enqueueSnackbar(`Could not start presentation. (getDisplayMedia error). ${e}`, {
@@ -350,6 +403,20 @@ export const useRoom = (config: UIConfig): UseRoom => {
                 persist: true,
             });
             return;
+        }
+
+        const capturedAudio = stream.current?.getAudioTracks()[0];
+        if (
+            !loadSettings().programAudioInput &&
+            capturedAudio &&
+            stream.current?.getVideoTracks()[0]?.getSettings().displaySurface === 'monitor' &&
+            !(capturedAudio.getSettings() as MediaTrackSettings & {restrictOwnAudio?: boolean})
+                .restrictOwnAudio
+        ) {
+            enqueueSnackbar(
+                '整屏声音可能会把房间语音传回对方。建议共享游戏窗口并选择窗口音频，或在另一台设备加入语音。',
+                {variant: 'info'}
+            );
         }
 
         stream.current?.getVideoTracks()[0].addEventListener('ended', () => stopShare());

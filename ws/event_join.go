@@ -32,11 +32,26 @@ func (e *Join) Execute(rooms *Rooms, current ClientInfo) error {
 		name = rooms.RandUserName()
 	}
 
+	account := ""
+	owner := false
+	if current.Authenticated {
+		account = current.AuthenticatedUser
+		if account != "" && account == room.creatorAccount {
+			owner = true
+			for _, member := range room.Users {
+				if member.Owner {
+					owner = false
+					break
+				}
+			}
+		}
+	}
 	room.Users[current.ID] = &User{
+		account:   account,
 		ID:        current.ID,
 		Name:      name,
 		Streaming: false,
-		Owner:     false,
+		Owner:     owner,
 		Addr:      current.Addr,
 		_write:    current.Write,
 	}
